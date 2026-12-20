@@ -86,7 +86,7 @@ fun OrdersScreen(
     uiState: TailorUiState,
     onStatusFilterChange: (String) -> Unit,
     onRefresh: () -> Unit,
-    onUpdateOrderStatus: (orderId: Int, status: String, ownerNote: String?, quotedPrice: Double?) -> Unit,
+    onUpdateOrderStatus: (orderId: String, status: String, ownerNote: String?, quotedPrice: Double?) -> Unit,
     onLookupOrders: (String) -> Unit,
     onGoToAccount: () -> Unit,
     modifier: Modifier = Modifier,

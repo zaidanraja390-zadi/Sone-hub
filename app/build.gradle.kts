@@ -17,7 +17,7 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    buildConfigField("String", "DEFAULT_API_BASE_URL", "\"\"")
+    buildConfigField("String", "SUPABASE_URL", "\"https://ghslqsmisoyoacihsexh.supabase.co\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

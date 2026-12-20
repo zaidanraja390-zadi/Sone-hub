@@ -15,9 +15,12 @@ object ApiClientFactory {
         .build()
 
     fun create(
-        baseUrl: String,
-        tokenProvider: () -> String?,
-    ): TailorApiService {
+        supabaseUrl: String,
+        anonKeyProvider: () -> String,
+        accessTokenProvider: () -> String?,
+    ): SupabaseApiService {
+        val baseUrl = if (supabaseUrl.endsWith("/")) supabaseUrl else "$supabaseUrl/"
+
         val logging = HttpLoggingInterceptor().apply {
             level = if (BuildConfig.DEBUG) {
                 HttpLoggingInterceptor.Level.BASIC
@@ -25,6 +28,7 @@ object ApiClientFactory {
                 HttpLoggingInterceptor.Level.NONE
             }
             redactHeader("Authorization")
+            redactHeader("apikey")
         }
 
         val okHttp = OkHttpClient.Builder()
@@ -32,11 +36,17 @@ object ApiClientFactory {
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val token = tokenProvider()
+                val anonKey = anonKeyProvider().trim()
+                val accessToken = accessTokenProvider()?.trim()
+                val bearer = if (!accessToken.isNullOrBlank()) accessToken else anonKey
+
                 val reqBuilder = chain.request().newBuilder()
                     .header("Accept", "application/json")
-                if (!token.isNullOrBlank()) {
-                    reqBuilder.header("Authorization", "Bearer $token")
+                if (anonKey.isNotBlank()) {
+                    reqBuilder.header("apikey", anonKey)
+                }
+                if (bearer.isNotBlank()) {
+                    reqBuilder.header("Authorization", "Bearer $bearer")
                 }
                 chain.proceed(reqBuilder.build())
             }
@@ -48,6 +58,6 @@ object ApiClientFactory {
             .client(okHttp)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
-            .create(TailorApiService::class.java)
+            .create(SupabaseApiService::class.java)
     }
 }

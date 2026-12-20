@@ -3,16 +3,8 @@ package com.example.data.model
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
-data class HealthResponse(
-    val ok: Boolean = false,
-    val shopName: String = "Tailor Shop",
-    val totalDesigns: Int = 0,
-    val serverTime: Long = 0L,
-)
-
-@JsonClass(generateAdapter = true)
 data class UserProfile(
-    val id: Int,
+    val id: String,
     val name: String,
     val shopName: String,
     val email: String,
@@ -25,7 +17,7 @@ data class UserProfile(
 
 @JsonClass(generateAdapter = true)
 data class ShopInfo(
-    val ownerId: Int? = null,
+    val ownerId: String? = null,
     val shopName: String = "Tailor Shop",
     val ownerName: String = "",
     val email: String = "",
@@ -37,8 +29,8 @@ data class ShopInfo(
 
 @JsonClass(generateAdapter = true)
 data class DesignItem(
-    val id: Int,
-    val ownerId: Int,
+    val id: String,
+    val ownerId: String,
     val ownerName: String = "",
     val shopName: String = "Tailor Shop",
     val shopPhone: String = "",
@@ -59,10 +51,10 @@ data class DesignItem(
 
 @JsonClass(generateAdapter = true)
 data class OrderItem(
-    val id: Int,
+    val id: String,
     val orderCode: String,
-    val ownerId: Int,
-    val designId: Int? = null,
+    val ownerId: String,
+    val designId: String? = null,
     val designTitle: String,
     val customerName: String,
     val customerPhone: String = "",
@@ -88,97 +80,37 @@ data class OrderCounts(
     val rejected: Int = 0,
 ) {
     val activeCount: Int get() = accepted + in_progress + ready
+
+    companion object {
+        fun fromOrders(orders: List<OrderItem>): OrderCounts {
+            var pending = 0
+            var accepted = 0
+            var inProgress = 0
+            var ready = 0
+            var completed = 0
+            var rejected = 0
+            orders.forEach { order ->
+                when (order.status.lowercase()) {
+                    "pending" -> pending++
+                    "accepted" -> accepted++
+                    "in_progress" -> inProgress++
+                    "ready" -> ready++
+                    "completed" -> completed++
+                    "rejected" -> rejected++
+                }
+            }
+            return OrderCounts(
+                all = orders.size,
+                pending = pending,
+                accepted = accepted,
+                in_progress = inProgress,
+                ready = ready,
+                completed = completed,
+                rejected = rejected,
+            )
+        }
+    }
 }
-
-@JsonClass(generateAdapter = true)
-data class AuthResponse(
-    val token: String,
-    val user: UserProfile,
-)
-
-@JsonClass(generateAdapter = true)
-data class UserResponse(
-    val user: UserProfile,
-)
-
-@JsonClass(generateAdapter = true)
-data class DesignsResponse(
-    val designs: List<DesignItem> = emptyList(),
-    val categories: List<String> = emptyList(),
-)
-
-@JsonClass(generateAdapter = true)
-data class DesignResponse(
-    val design: DesignItem,
-)
-
-@JsonClass(generateAdapter = true)
-data class OrdersResponse(
-    val orders: List<OrderItem> = emptyList(),
-    val counts: OrderCounts = OrderCounts(),
-)
-
-@JsonClass(generateAdapter = true)
-data class OrderResponse(
-    val order: OrderItem,
-)
-
-@JsonClass(generateAdapter = true)
-data class LookupOrdersResponse(
-    val orders: List<OrderItem> = emptyList(),
-)
-
-@JsonClass(generateAdapter = true)
-data class LoginRequest(
-    val email: String,
-    val password: String,
-)
-
-@JsonClass(generateAdapter = true)
-data class RegisterRequest(
-    val name: String,
-    val shopName: String,
-    val email: String,
-    val password: String,
-    val phone: String,
-    val whatsapp: String = "",
-    val address: String = "",
-    val bio: String = "",
-)
-
-@JsonClass(generateAdapter = true)
-data class UpdateProfileRequest(
-    val name: String,
-    val shopName: String,
-    val phone: String,
-    val whatsapp: String,
-    val address: String,
-    val bio: String,
-)
-
-@JsonClass(generateAdapter = true)
-data class CreateOrderRequest(
-    val designId: Int? = null,
-    val designTitle: String? = null,
-    val customerName: String,
-    val customerPhone: String,
-    val customerEmail: String = "",
-    val measurements: String = "",
-    val fabricNotes: String = "",
-    val preferredDate: String = "",
-)
-
-@JsonClass(generateAdapter = true)
-data class UpdateOrderStatusRequest(
-    val status: String,
-    val ownerNote: String? = null,
-    val quotedPrice: Double? = null,
-)
-
-@JsonClass(generateAdapter = true)
-data class ApiErrorResponse(
-    val error: String = "Request failed.",
-)
 
 enum class OrderStatus(val key: String, val label: String) {
     PENDING("pending", "Pending"),

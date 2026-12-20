@@ -56,7 +56,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.DesignItem
-import com.example.ui.components.ServerUrlDialog
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.DesignDetailScreen
@@ -76,8 +75,8 @@ object TailorRoutes {
     const val ROUTE_EDITOR_NEW = "design_editor_new"
     const val ROUTE_EDITOR_EDIT = "design_editor/{designId}"
 
-    fun detail(id: Int) = "design_detail/$id"
-    fun edit(id: Int) = "design_editor/$id"
+    fun detail(id: String) = "design_detail/$id"
+    fun edit(id: String) = "design_editor/$id"
 }
 
 private data class TopLevelTab(
@@ -120,7 +119,6 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
     val showChrome = currentRoute in TopLevelTabs.map { it.route }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    var showServerDialog by remember { mutableStateOf(false) }
     var orderSheetTarget by remember { mutableStateOf<Pair<Boolean, DesignItem?>>(false to null) }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -257,7 +255,7 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
                             onApplyFilters = viewModel::applyFilters,
                             onResetFilters = viewModel::resetFilters,
                             onRefresh = { viewModel.refreshAll(silent = false) },
-                            onOpenServerDialog = { showServerDialog = true },
+                            onGoToAccount = { navigateToTab(TailorRoutes.ROUTE_ACCOUNT) },
                             onDesignClick = { design ->
                                 viewModel.selectDesign(design.id)
                                 navController.navigate(TailorRoutes.detail(design.id))
@@ -303,7 +301,7 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
                     composable(TailorRoutes.ROUTE_ACCOUNT) {
                         AccountScreen(
                             uiState = uiState,
-                            onOpenServerDialog = { showServerDialog = true },
+                            onRetryConnection = { viewModel.refreshAll(silent = false) },
                             onSignIn = { email, password -> viewModel.signIn(email, password) },
                             onRegister = { name, shop, email, pw, phone, wa, addr ->
                                 viewModel.register(name, shop, email, pw, phone, wa, addr)
@@ -315,9 +313,9 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
 
                     composable(
                         route = TailorRoutes.ROUTE_DETAIL,
-                        arguments = listOf(navArgument("designId") { type = NavType.IntType }),
+                        arguments = listOf(navArgument("designId") { type = NavType.StringType }),
                     ) { entry ->
-                        val designId = entry.arguments?.getInt("designId")
+                        val designId = entry.arguments?.getString("designId")
                         val design = uiState.designs.firstOrNull { it.id == designId }
                         if (design != null) {
                             DesignDetailScreen(
@@ -363,9 +361,9 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
 
                     composable(
                         route = TailorRoutes.ROUTE_EDITOR_EDIT,
-                        arguments = listOf(navArgument("designId") { type = NavType.IntType }),
+                        arguments = listOf(navArgument("designId") { type = NavType.StringType }),
                     ) { entry ->
-                        val designId = entry.arguments?.getInt("designId")
+                        val designId = entry.arguments?.getString("designId")
                         val existing = uiState.designs.firstOrNull { it.id == designId }
                         DesignEditorScreen(
                             existingDesign = existing,
@@ -393,29 +391,15 @@ private fun TailorShopRoot(viewModel: TailorViewModel) {
         }
     }
 
-    if (showServerDialog) {
-        ServerUrlDialog(
-            currentUrl = uiState.serverBaseUrl,
-            isChecking = uiState.serverChecking,
-            statusMessage = uiState.serverStatusMessage,
-            onDismiss = { showServerDialog = false },
-            onSaveAndTest = { rawUrl ->
-                viewModel.configureServerUrl(rawUrl) { ok ->
-                    if (ok) showServerDialog = false
-                }
-            },
-        )
-    }
-
     if (orderSheetTarget.first) {
         OrderRequestSheet(
             design = orderSheetTarget.second,
             isBusy = uiState.orderSubmitBusy,
             errorMessage = uiState.orderSubmitError,
             createdOrder = uiState.lastCreatedOrder,
-            onSubmit = { designId, designTitle, name, phone, email, measurements, notes, date ->
+            onSubmit = { design, designTitle, name, phone, email, measurements, notes, date ->
                 viewModel.submitOrderRequest(
-                    designId = designId,
+                    design = design,
                     designTitle = designTitle,
                     customerName = name,
                     customerPhone = phone,

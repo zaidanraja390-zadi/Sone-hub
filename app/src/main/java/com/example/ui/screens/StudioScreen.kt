@@ -60,7 +60,7 @@ fun StudioScreen(
     uiState: TailorUiState,
     onAddDesign: () -> Unit,
     onEditDesign: (DesignItem) -> Unit,
-    onDeleteDesign: (Int) -> Unit,
+    onDeleteDesign: (String) -> Unit,
     onGoToAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

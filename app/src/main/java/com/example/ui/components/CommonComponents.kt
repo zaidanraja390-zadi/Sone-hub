@@ -251,9 +251,9 @@ fun ServerConnectionPill(
     }
     val label = when {
         isChecking -> "Connecting…"
-        isConnected -> "Server Live"
+        isConnected -> "Supabase Live"
         isConfigured -> "Offline"
-        else -> "Set Server"
+        else -> "Key Needed"
     }
     Surface(
         modifier = modifier

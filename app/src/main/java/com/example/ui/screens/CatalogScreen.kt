@@ -78,7 +78,7 @@ fun CatalogScreen(
     onApplyFilters: (minPrice: Double?, maxPrice: Double?, maxDays: Int?, sort: String) -> Unit,
     onResetFilters: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenServerDialog: () -> Unit,
+    onGoToAccount: () -> Unit,
     onDesignClick: (DesignItem) -> Unit,
     onCustomOrderClick: () -> Unit,
     onCreateDesignClick: () -> Unit,
@@ -156,10 +156,10 @@ fun CatalogScreen(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             ServerConnectionPill(
-                                isConfigured = uiState.isServerConfigured,
+                                isConfigured = uiState.isKeyConfigured,
                                 isConnected = uiState.serverConnected,
                                 isChecking = uiState.serverChecking,
-                                onClick = onOpenServerDialog,
+                                onClick = onGoToAccount,
                             )
                         }
                     }
@@ -272,14 +272,14 @@ fun CatalogScreen(
                     }
                 }
 
-                // Server Error / Unconfigured Banner or Empty States
-                if (!uiState.isServerConfigured) {
+                // Supabase Key Missing / Error / Empty States
+                if (!uiState.isKeyConfigured) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         EmptyCatalogPanel(
-                            title = stringResource(R.string.catalog_server_not_configured_title),
-                            body = stringResource(R.string.catalog_server_not_configured_body),
-                            primaryLabel = stringResource(R.string.action_configure_server),
-                            onPrimaryClick = onOpenServerDialog,
+                            title = "Add Supabase Anon Key",
+                            body = "Your Supabase project URL is configured. Add SUPABASE_ANON_KEY in AI Studio Secrets (using your anon public key) and run backend/supabase_setup.sql in Supabase SQL Editor.",
+                            primaryLabel = "View Status",
+                            onPrimaryClick = onGoToAccount,
                             secondaryLabel = null,
                             onSecondaryClick = null,
                             icon = Icons.Rounded.Dns,
@@ -297,8 +297,8 @@ fun CatalogScreen(
                                 body = uiState.catalogError,
                                 primaryLabel = stringResource(R.string.action_retry),
                                 onPrimaryClick = onRefresh,
-                                secondaryLabel = stringResource(R.string.action_configure_server),
-                                onSecondaryClick = onOpenServerDialog,
+                                secondaryLabel = "Account",
+                                onSecondaryClick = onGoToAccount,
                                 icon = Icons.Rounded.Refresh,
                             )
                             isFiltered -> EmptyCatalogPanel(

@@ -52,7 +52,7 @@ fun OrderRequestSheet(
     errorMessage: String?,
     createdOrder: OrderItem?,
     onSubmit: (
-        designId: Int?,
+        design: DesignItem?,
         designTitle: String?,
         customerName: String,
         customerPhone: String,
@@ -234,7 +234,7 @@ fun OrderRequestSheet(
                             customerName.trim().isEmpty() -> localError = "Please enter your name."
                             customerPhone.trim().isEmpty() -> localError = "Please enter a phone number so the tailor can reach you."
                             else -> onSubmit(
-                                design?.id,
+                                design,
                                 design?.title ?: customTitle.trim().ifEmpty { "Custom Tailoring Request" },
                                 customerName,
                                 customerPhone,

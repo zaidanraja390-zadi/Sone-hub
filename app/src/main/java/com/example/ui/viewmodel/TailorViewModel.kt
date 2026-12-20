@@ -4,14 +4,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.model.CreateOrderRequest
 import com.example.data.model.DefaultDesignCategories
 import com.example.data.model.DesignItem
 import com.example.data.model.OrderCounts
 import com.example.data.model.OrderItem
-import com.example.data.model.RegisterRequest
 import com.example.data.model.ShopInfo
-import com.example.data.model.UpdateProfileRequest
 import com.example.data.model.UserProfile
 import com.example.data.repository.ApiResult
 import com.example.data.repository.TailorRepository
@@ -37,7 +34,8 @@ data class CatalogFilter(
 }
 
 data class TailorUiState(
-    val serverBaseUrl: String = "",
+    val supabaseUrl: String = "",
+    val isKeyConfigured: Boolean = false,
     val serverConnected: Boolean = false,
     val serverChecking: Boolean = false,
     val serverStatusMessage: String? = null,
@@ -48,7 +46,7 @@ data class TailorUiState(
     val filter: CatalogFilter = CatalogFilter(),
     val isLoadingCatalog: Boolean = false,
     val catalogError: String? = null,
-    val selectedDesignId: Int? = null,
+    val selectedDesignId: String? = null,
     val ownerOrders: List<OrderItem> = emptyList(),
     val orderCounts: OrderCounts = OrderCounts(),
     val orderStatusFilter: String = "all",
@@ -59,6 +57,7 @@ data class TailorUiState(
     val isLookingUpOrders: Boolean = false,
     val authBusy: Boolean = false,
     val authError: String? = null,
+    val authInfoMessage: String? = null,
     val editorBusy: Boolean = false,
     val editorError: String? = null,
     val orderSubmitBusy: Boolean = false,
@@ -67,16 +66,23 @@ data class TailorUiState(
     val snackbarMessage: String? = null,
 ) {
     val isSignedIn: Boolean get() = currentUser != null
-    val isServerConfigured: Boolean get() = serverBaseUrl.isNotBlank()
-    val selectedDesign: DesignItem?
-        get() = designs.firstOrNull { it.id == selectedDesignId }
 }
 
 class TailorViewModel(
     private val repository: TailorRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TailorUiState())
+    private val _uiState = MutableStateFlow(
+        TailorUiState(
+            supabaseUrl = repository.supabaseUrl,
+            isKeyConfigured = repository.isAnonKeyConfigured,
+            serverStatusMessage = if (repository.isAnonKeyConfigured) {
+                "Connecting to Supabase…"
+            } else {
+                "Add SUPABASE_ANON_KEY in AI Studio Secrets"
+            },
+        ),
+    )
     val uiState: StateFlow<TailorUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
@@ -85,31 +91,22 @@ class TailorViewModel(
     init {
         viewModelScope.launch {
             repository.sessionFlow.collect { session ->
-                val urlChanged = session.serverBaseUrl != _uiState.value.serverBaseUrl
                 val wasSignedIn = _uiState.value.currentUser != null
                 _uiState.update {
                     it.copy(
-                        serverBaseUrl = session.serverBaseUrl,
-                        currentUser = if (session.authToken != null) session.user else null,
+                        currentUser = if (session.accessToken != null) session.user else null,
                     )
                 }
-                if (!initialLoaded || urlChanged) {
+                if (!initialLoaded) {
                     initialLoaded = true
-                    if (session.serverBaseUrl.isNotBlank()) {
+                    if (repository.isAnonKeyConfigured) {
                         refreshAll(silent = false)
-                        if (session.authToken != null) {
+                        if (session.accessToken != null) {
                             repository.refreshProfile()
                             loadOwnerOrders("all")
                         }
-                    } else {
-                        _uiState.update {
-                            it.copy(
-                                serverConnected = false,
-                                serverStatusMessage = "Not configured",
-                            )
-                        }
                     }
-                } else if (!wasSignedIn && session.authToken != null) {
+                } else if (!wasSignedIn && session.accessToken != null) {
                     loadOwnerOrders(_uiState.value.orderStatusFilter)
                 }
             }
@@ -127,79 +124,35 @@ class TailorViewModel(
         viewModelScope.launch {
             repository.cachedOrdersFlow.collect { cached ->
                 if (_uiState.value.isSignedIn && _uiState.value.ownerOrders.isEmpty() && cached.isNotEmpty()) {
-                    _uiState.update { it.copy(ownerOrders = cached) }
+                    _uiState.update {
+                        it.copy(
+                            ownerOrders = cached,
+                            orderCounts = OrderCounts.fromOrders(cached),
+                        )
+                    }
                 }
             }
         }
     }
 
-    fun clearSnackbar() {
-        _uiState.update { it.copy(snackbarMessage = null) }
-    }
-
-    fun showMessage(msg: String) {
-        _uiState.update { it.copy(snackbarMessage = msg) }
-    }
-
-    fun clearAuthError() {
-        _uiState.update { it.copy(authError = null) }
-    }
-
-    fun clearEditorError() {
-        _uiState.update { it.copy(editorError = null) }
-    }
-
-    fun clearOrderSubmissionState() {
-        _uiState.update { it.copy(orderSubmitError = null, lastCreatedOrder = null) }
-    }
-
-    fun selectDesign(designId: Int?) {
-        _uiState.update { it.copy(selectedDesignId = designId) }
-    }
-
-    fun configureServerUrl(rawUrl: String, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(serverChecking = true, serverStatusMessage = "Testing connection…") }
-            when (val res = repository.saveAndTestServerUrl(rawUrl)) {
-                is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            serverChecking = false,
-                            serverConnected = true,
-                            serverStatusMessage = "Connected to ${res.data.shopName} (${res.data.totalDesigns} designs)",
-                            snackbarMessage = "Connected to Tailor Shop server",
-                        )
-                    }
-                    refreshAll(silent = false)
-                    onDone(true)
-                }
-                is ApiResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            serverChecking = false,
-                            serverConnected = false,
-                            serverStatusMessage = res.message,
-                            snackbarMessage = res.message,
-                        )
-                    }
-                    onDone(false)
-                }
-            }
-        }
-    }
+    fun clearSnackbar() = _uiState.update { it.copy(snackbarMessage = null) }
+    fun clearAuthMessages() = _uiState.update { it.copy(authError = null, authInfoMessage = null) }
+    fun clearEditorError() = _uiState.update { it.copy(editorError = null) }
+    fun clearOrderSubmissionState() = _uiState.update { it.copy(orderSubmitError = null, lastCreatedOrder = null) }
+    fun selectDesign(designId: String?) = _uiState.update { it.copy(selectedDesignId = designId) }
 
     fun refreshAll(silent: Boolean = false) {
         viewModelScope.launch {
             if (!silent) {
                 _uiState.update { it.copy(isLoadingCatalog = true, catalogError = null, serverChecking = true) }
             }
-            when (val health = repository.checkHealth()) {
+            when (val status = repository.checkConnection()) {
                 is ApiResult.Success -> {
                     _uiState.update {
                         it.copy(
                             serverChecking = false,
                             serverConnected = true,
-                            serverStatusMessage = "Connected (${health.data.totalDesigns} shared designs)",
+                            serverStatusMessage = "Connected to Supabase (${status.data} shared designs)",
                         )
                     }
                 }
@@ -208,9 +161,9 @@ class TailorViewModel(
                         it.copy(
                             serverChecking = false,
                             serverConnected = false,
-                            serverStatusMessage = health.message,
+                            serverStatusMessage = status.message,
                             isLoadingCatalog = false,
-                            catalogError = health.message,
+                            catalogError = status.message,
                         )
                     }
                     return@launch
@@ -307,10 +260,10 @@ class TailorViewModel(
         }
     }
 
-    fun signIn(email: String, password: String, onSuccess: () -> Unit = {}) {
+    fun signIn(email: String, password: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(authBusy = true, authError = null) }
-            when (val res = repository.login(email, password)) {
+            _uiState.update { it.copy(authBusy = true, authError = null, authInfoMessage = null) }
+            when (val res = repository.signIn(email, password)) {
                 is ApiResult.Success -> {
                     _uiState.update {
                         it.copy(
@@ -320,7 +273,6 @@ class TailorViewModel(
                         )
                     }
                     refreshAll(silent = true)
-                    onSuccess()
                 }
                 is ApiResult.Failure -> {
                     _uiState.update { it.copy(authBusy = false, authError = res.message) }
@@ -337,30 +289,29 @@ class TailorViewModel(
         phone: String,
         whatsapp: String,
         address: String,
-        onSuccess: () -> Unit = {},
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(authBusy = true, authError = null) }
-            val req = RegisterRequest(
-                name = name.trim(),
-                shopName = shopName.trim().ifEmpty { "Tailor Shop" },
-                email = email.trim(),
-                password = password,
-                phone = phone.trim(),
-                whatsapp = whatsapp.trim(),
-                address = address.trim(),
-            )
-            when (val res = repository.register(req)) {
+            _uiState.update { it.copy(authBusy = true, authError = null, authInfoMessage = null) }
+            when (val res = repository.register(name, shopName, email, password, phone, whatsapp, address)) {
                 is ApiResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            authBusy = false,
-                            currentUser = res.data,
-                            snackbarMessage = "Account created for ${res.data.shopName}",
-                        )
+                    val user = res.data
+                    if (user != null) {
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                currentUser = user,
+                                snackbarMessage = "Account created for ${user.shopName}",
+                            )
+                        }
+                        refreshAll(silent = true)
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                authBusy = false,
+                                authInfoMessage = "Account created! Check your email to confirm (or turn off email confirmation in Supabase Auth settings), then sign in.",
+                            )
+                        }
                     }
-                    refreshAll(silent = true)
-                    onSuccess()
                 }
                 is ApiResult.Failure -> {
                     _uiState.update { it.copy(authBusy = false, authError = res.message) }
@@ -378,18 +329,8 @@ class TailorViewModel(
         bio: String,
     ) {
         viewModelScope.launch {
-            _uiState.update { it.copy(authBusy = true, authError = null) }
-            val res = repository.updateProfile(
-                UpdateProfileRequest(
-                    name = name.trim(),
-                    shopName = shopName.trim().ifEmpty { "Tailor Shop" },
-                    phone = phone.trim(),
-                    whatsapp = whatsapp.trim(),
-                    address = address.trim(),
-                    bio = bio.trim(),
-                ),
-            )
-            when (res) {
+            _uiState.update { it.copy(authBusy = true, authError = null, authInfoMessage = null) }
+            when (val res = repository.updateProfile(name, shopName, phone, whatsapp, address, bio)) {
                 is ApiResult.Success -> {
                     _uiState.update {
                         it.copy(
@@ -425,7 +366,7 @@ class TailorViewModel(
     }
 
     fun saveDesign(
-        editingId: Int?,
+        editingId: String?,
         title: String,
         description: String,
         category: String,
@@ -468,7 +409,7 @@ class TailorViewModel(
         }
     }
 
-    fun deleteDesign(id: Int, onDone: () -> Unit = {}) {
+    fun deleteDesign(id: String) {
         viewModelScope.launch {
             when (val res = repository.deleteDesign(id)) {
                 is ApiResult.Success -> {
@@ -478,7 +419,6 @@ class TailorViewModel(
                             snackbarMessage = "Design deleted",
                         )
                     }
-                    onDone()
                 }
                 is ApiResult.Failure -> {
                     _uiState.update { it.copy(snackbarMessage = res.message) }
@@ -488,7 +428,7 @@ class TailorViewModel(
     }
 
     fun submitOrderRequest(
-        designId: Int?,
+        design: DesignItem?,
         designTitle: String?,
         customerName: String,
         customerPhone: String,
@@ -500,16 +440,15 @@ class TailorViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(orderSubmitBusy = true, orderSubmitError = null, lastCreatedOrder = null) }
             val res = repository.submitOrder(
-                CreateOrderRequest(
-                    designId = designId,
-                    designTitle = designTitle,
-                    customerName = customerName.trim(),
-                    customerPhone = customerPhone.trim(),
-                    customerEmail = customerEmail.trim(),
-                    measurements = measurements.trim(),
-                    fabricNotes = fabricNotes.trim(),
-                    preferredDate = preferredDate.trim(),
-                ),
+                design = design,
+                designTitle = designTitle,
+                fallbackShopOwnerId = _uiState.value.shopInfo.ownerId,
+                customerName = customerName,
+                customerPhone = customerPhone,
+                customerEmail = customerEmail,
+                measurements = measurements,
+                fabricNotes = fabricNotes,
+                preferredDate = preferredDate,
             )
             when (res) {
                 is ApiResult.Success -> {
@@ -566,7 +505,7 @@ class TailorViewModel(
     }
 
     fun updateOrderStatus(
-        orderId: Int,
+        orderId: String,
         newStatus: String,
         ownerNote: String? = null,
         quotedPrice: Double? = null,
@@ -574,7 +513,9 @@ class TailorViewModel(
         viewModelScope.launch {
             when (val res = repository.updateOrderStatus(orderId, newStatus, ownerNote, quotedPrice)) {
                 is ApiResult.Success -> {
-                    _uiState.update { it.copy(snackbarMessage = "Order updated to ${res.data.status.replace('_', ' ')}") }
+                    _uiState.update {
+                        it.copy(snackbarMessage = "Order updated to ${res.data.status.replace('_', ' ')}")
+                    }
                     loadOwnerOrders(_uiState.value.orderStatusFilter)
                 }
                 is ApiResult.Failure -> {

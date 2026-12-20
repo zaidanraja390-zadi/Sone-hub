@@ -70,7 +70,7 @@ fun DesignEditorScreen(
     errorMessage: String?,
     onBack: () -> Unit,
     onSave: (
-        editingId: Int?,
+        editingId: String?,
         title: String,
         description: String,
         category: String,

@@ -19,7 +19,7 @@ interface TailorDao {
     suspend fun upsertDesign(design: DesignEntity)
 
     @Query("DELETE FROM cached_designs WHERE id = :id")
-    suspend fun deleteDesignById(id: Int)
+    suspend fun deleteDesignById(id: String)
 
     @Query("DELETE FROM cached_designs")
     suspend fun clearDesigns()
@@ -40,7 +40,7 @@ interface TailorDao {
     suspend fun upsertOrder(order: OrderEntity)
 
     @Query("DELETE FROM cached_orders WHERE id = :id")
-    suspend fun deleteOrderById(id: Int)
+    suspend fun deleteOrderById(id: String)
 
     @Query("DELETE FROM cached_orders")
     suspend fun clearOrders()

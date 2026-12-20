@@ -7,8 +7,8 @@ import com.example.data.model.OrderItem
 
 @Entity(tableName = "cached_designs")
 data class DesignEntity(
-    @PrimaryKey val id: Int,
-    val ownerId: Int,
+    @PrimaryKey val id: String,
+    val ownerId: String,
     val ownerName: String,
     val shopName: String,
     val shopPhone: String,
@@ -73,10 +73,10 @@ data class DesignEntity(
 
 @Entity(tableName = "cached_orders")
 data class OrderEntity(
-    @PrimaryKey val id: Int,
+    @PrimaryKey val id: String,
     val orderCode: String,
-    val ownerId: Int,
-    val designId: Int?,
+    val ownerId: String,
+    val designId: String?,
     val designTitle: String,
     val customerName: String,
     val customerPhone: String,

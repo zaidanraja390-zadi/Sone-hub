@@ -21,7 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -59,7 +60,7 @@ import com.example.ui.viewmodel.TailorUiState
 @Composable
 fun AccountScreen(
     uiState: TailorUiState,
-    onOpenServerDialog: () -> Unit,
+    onRetryConnection: () -> Unit,
     onSignIn: (email: String, password: String) -> Unit,
     onRegister: (
         name: String,
@@ -90,14 +91,14 @@ fun AccountScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.auth_title), style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    stringResource(R.string.auth_subtitle),
+                    "Your designs and orders stay saved in Supabase",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        // Self-hosted server configuration card
+        // Supabase connection status card (read-only URL; anon key injected via AI Studio Secrets)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,33 +119,58 @@ fun AccountScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Rounded.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Backend Server", style = MaterialTheme.typography.titleMedium)
+                            Icon(
+                                Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text("Supabase Cloud", style = MaterialTheme.typography.titleMedium)
                         }
                         ServerConnectionPill(
-                            isConfigured = uiState.isServerConfigured,
+                            isConfigured = uiState.isKeyConfigured,
                             isConnected = uiState.serverConnected,
                             isChecking = uiState.serverChecking,
-                            onClick = onOpenServerDialog,
+                            onClick = onRetryConnection,
                         )
                     }
                     Text(
-                        text = uiState.serverBaseUrl.ifBlank { "No server URL set yet" },
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = uiState.supabaseUrl,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (!uiState.serverStatusMessage.isNullOrBlank()) {
                         Text(
                             text = uiState.serverStatusMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (uiState.isKeyConfigured) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
                         )
                     }
-                    OutlinedButton(
-                        onClick = onOpenServerDialog,
-                        modifier = Modifier.fillMaxWidth().testTag("account_server_settings_button"),
-                    ) {
-                        Text(stringResource(R.string.action_configure_server))
+                    if (!uiState.isKeyConfigured) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Setup: 1) Run backend/supabase_setup.sql in Supabase SQL Editor. 2) Add SUPABASE_ANON_KEY (your anon public key) in the AI Studio Secrets panel, then rebuild.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onRetryConnection,
+                            modifier = Modifier.fillMaxWidth().testTag("account_retry_connection_button"),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Check Connection")
+                        }
                     }
                 }
             }
@@ -165,11 +191,11 @@ fun AccountScreen(
             item {
                 AuthFormCard(
                     isBusy = uiState.authBusy,
-                    isServerConfigured = uiState.isServerConfigured,
+                    isKeyConfigured = uiState.isKeyConfigured,
                     errorMessage = uiState.authError,
+                    infoMessage = uiState.authInfoMessage,
                     onSignIn = onSignIn,
                     onRegister = onRegister,
-                    onOpenServerDialog = onOpenServerDialog,
                 )
             }
         }
@@ -179,11 +205,11 @@ fun AccountScreen(
 @Composable
 private fun AuthFormCard(
     isBusy: Boolean,
-    isServerConfigured: Boolean,
+    isKeyConfigured: Boolean,
     errorMessage: String?,
+    infoMessage: String?,
     onSignIn: (String, String) -> Unit,
     onRegister: (String, String, String, String, String, String, String) -> Unit,
-    onOpenServerDialog: () -> Unit,
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -299,6 +325,21 @@ private fun AuthFormCard(
                 )
             }
 
+            if (!infoMessage.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = infoMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+
             val displayError = localError ?: errorMessage
             if (!displayError.isNullOrBlank()) {
                 Surface(
@@ -317,15 +358,13 @@ private fun AuthFormCard(
 
             Button(
                 onClick = {
-                    if (!isServerConfigured) {
-                        onOpenServerDialog()
-                        return@Button
-                    }
                     when {
+                        !isKeyConfigured ->
+                            localError = "Add SUPABASE_ANON_KEY in AI Studio Secrets first."
                         email.trim().isEmpty() || !email.contains("@") ->
                             localError = "Enter a valid email address."
-                        password.length < (if (isRegisterMode) 8 else 1) ->
-                            localError = if (isRegisterMode) "Use a password of at least 8 characters." else "Enter your password."
+                        password.length < (if (isRegisterMode) 6 else 1) ->
+                            localError = if (isRegisterMode) "Use a password of at least 6 characters." else "Enter your password."
                         isRegisterMode && name.trim().isEmpty() ->
                             localError = "Enter your name."
                         isRegisterMode -> onRegister(name, shopName, email, password, phone, whatsapp, address)
@@ -347,9 +386,7 @@ private fun AuthFormCard(
                     )
                 } else {
                     Text(
-                        if (!isServerConfigured) {
-                            "Set Server URL First"
-                        } else if (isRegisterMode) {
+                        if (isRegisterMode) {
                             stringResource(R.string.action_register)
                         } else {
                             stringResource(R.string.action_sign_in)
