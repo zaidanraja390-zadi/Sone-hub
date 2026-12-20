@@ -1,0 +1,6 @@
+{
+  "name": "Tailor Shop",
+  "description": "Custom tailoring studio app with a shared design catalog, search and filters, customer inquiries and orders, owner sign-in, and order status management backed by a self-hosted REST API.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
